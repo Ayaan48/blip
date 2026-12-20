@@ -13,7 +13,9 @@ I built this because when something breaks in a small team, everything about it 
 - Once it's resolved, you write down the root cause. If the problem comes back, you can reopen it
 - You can search by title and filter by status, severity and service. The filters stay in the URL, so you can share a filtered list
 - The home page shows how many incidents are open, how many happened in the last 30 days and the average time to fix. The services page shows the same numbers per service
-- You can add and remove services. I don't allow deleting a service that has incidents, so no incident is left pointing at nothing
+- The list shows 20 incidents a page. The page number stays in the URL with the filters, and changing a filter takes you back to page 1
+- You can download any incident as a Markdown report, ready to paste into a postmortem doc or a ticket
+- You can add, rename and remove services. Renaming keeps every incident linked, because incidents point to the service's id, not its name. I don't allow deleting a service that has incidents, so no incident is left pointing at nothing
 
 | Incident | Report form |
 | --- | --- |
@@ -94,14 +96,16 @@ The forms read `fields` and show each message under the right input. Errors that
 
 | Method | Path | |
 | --- | --- | --- |
-| GET | `/api/incidents` | List. Accepts `status` (or `open`), `severity`, `service`, `q` |
+| GET | `/api/incidents` | List, 20 per page. Accepts `status` (or `open`), `severity`, `service`, `q`, `page`, `limit` (up to 100). Returns `{ incidents, total, page, pages }` |
 | POST | `/api/incidents` | Report an incident |
 | GET | `/api/incidents/:id` | One incident with its timeline |
+| GET | `/api/incidents/:id/report` | Download the incident as a Markdown report |
 | PATCH | `/api/incidents/:id` | Edit title, severity or root cause |
 | POST | `/api/incidents/:id/updates` | Post an update and change the status |
 | DELETE | `/api/incidents/:id` | Delete |
 | GET | `/api/services` | List with open incident counts |
 | POST | `/api/services` | Add |
+| PATCH | `/api/services/:id` | Edit name or owner |
 | DELETE | `/api/services/:id` | Delete, if it has no incidents |
 | GET | `/api/stats` | Totals and average time to fix |
 
@@ -113,7 +117,7 @@ I use 400 for bad input, 404 for missing records and 409 for conflicts, such as 
 npm test
 ```
 
-The tests cover reporting incidents, validation, the status rules (including reopening), filters and search, bad ids, broken JSON and the stats numbers. The first run downloads a MongoDB binary, so it takes longer.
+The tests cover reporting incidents, validation, the status rules (including reopening), filters and search, pagination, the Markdown report, adding, editing and deleting services, bad ids, broken JSON and the stats numbers. The first run downloads a MongoDB binary, so it takes longer.
 
 ## Known limitations
 
@@ -121,7 +125,6 @@ Things I know about but didn't get to:
 
 
 - There is no login. Anyone who can open the app can edit it, and the author name is whatever you type
-- The incident list isn't paginated
 - Pages don't update live. Refresh to see changes made by someone else
 - If an incident is reopened, its time to fix covers the whole period from the first start to the last fix
 - If two people post an update at exactly the same moment, both updates are saved, but the incident's status ends up as whichever save finished last

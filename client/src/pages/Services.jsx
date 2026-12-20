@@ -12,6 +12,7 @@ export default function Services() {
   const [form, setForm] = useState(EMPTY)
   const [formError, setFormError] = useState(null)
   const [listError, setListError] = useState(null)
+  const [editingId, setEditingId] = useState(null)
 
   async function handleSubmit(e) {
     e.preventDefault()
@@ -62,6 +63,18 @@ export default function Services() {
               <tbody>
                 {services.data.map((service) => {
                   const recent = statsFor(service._id)
+                  if (service._id === editingId) {
+                    return (
+                      <EditRow
+                        key={service._id}
+                        service={service}
+                        onDone={(saved) => {
+                          setEditingId(null)
+                          if (saved) services.reload()
+                        }}
+                      />
+                    )
+                  }
                   return (
                     <tr key={service._id}>
                       <td><strong>{service.name}</strong></td>
@@ -69,7 +82,15 @@ export default function Services() {
                       <td className="num">{service.openIncidents}</td>
                       <td className="num">{recent?.incidents || 0}</td>
                       <td className="num">{formatDuration(recent?.avgResolveMs)}</td>
-                      <td className="num">
+                      <td className="num row-actions">
+                        <button
+                          type="button"
+                          className="link"
+                          aria-label={`Edit ${service.name}`}
+                          onClick={() => setEditingId(service._id)}
+                        >
+                          Edit
+                        </button>
                         <button
                           type="button"
                           className="link danger"
@@ -99,5 +120,57 @@ export default function Services() {
         </form>
       </div>
     </>
+  )
+}
+
+function EditRow({ service, onDone }) {
+  const [form, setForm] = useState({ name: service.name, owner: service.owner })
+  const [error, setError] = useState(null)
+  const [saving, setSaving] = useState(false)
+
+  async function save() {
+    setSaving(true)
+    try {
+      await api.patch(`/services/${service._id}`, form)
+      onDone(true)
+    } catch (err) {
+      setError(err)
+      setSaving(false)
+    }
+  }
+
+  function handleKeyDown(e) {
+    if (e.key === 'Enter') save()
+    if (e.key === 'Escape') onDone(false)
+  }
+
+  const fields = error?.fields || {}
+  const input = (name, label) => (
+    <>
+      <input
+        aria-label={label}
+        aria-invalid={Boolean(fields[name])}
+        value={form[name]}
+        disabled={saving}
+        onChange={(e) => setForm({ ...form, [name]: e.target.value })}
+        onKeyDown={handleKeyDown}
+        autoFocus={name === 'name'}
+      />
+      {fields[name] && <p className="field-error">{fields[name]}</p>}
+    </>
+  )
+
+  return (
+    <tr className="editing">
+      <td>{input('name', 'Service name')}</td>
+      <td colSpan="4">
+        {input('owner', 'Owner')}
+        {error && !Object.keys(fields).length && <p className="field-error">{error.message}</p>}
+      </td>
+      <td className="num row-actions">
+        <button type="button" className="link" disabled={saving} onClick={save}>Save</button>
+        <button type="button" className="link" disabled={saving} onClick={() => onDone(false)}>Cancel</button>
+      </td>
+    </tr>
   )
 }

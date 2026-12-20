@@ -14,8 +14,12 @@ export default function Incidents() {
     const next = new URLSearchParams(params)
     if (value) next.set(name, value)
     else next.delete(name)
+    if (name !== 'page') next.delete('page')
     setParams(next, { replace: true })
   }
+
+  const list = incidents.data?.incidents
+  const filtered = [...params.keys()].some((key) => key !== 'page')
 
   const filter = (name) => ({
     value: params.get(name) || '',
@@ -45,14 +49,22 @@ export default function Incidents() {
 
       {incidents.error && <p className="alert">{incidents.error}</p>}
       {!incidents.data && !incidents.error && <p className="muted">Loading…</p>}
-      {incidents.data?.length === 0 && (
+      {incidents.data?.total === 0 && (
         <p className="empty">
-          {query ? 'No incidents match these filters.' : 'Nothing has been reported yet.'}
+          {filtered ? 'No incidents match these filters.' : 'Nothing has been reported yet.'}
+        </p>
+      )}
+      {list?.length === 0 && incidents.data.total > 0 && (
+        <p className="empty">
+          This page is empty. <button type="button" className="link" onClick={() => setFilter('page', '')}>Go to the first page</button>
         </p>
       )}
       <ul className="incident-list">
-        {incidents.data?.map((incident) => <IncidentRow key={incident._id} incident={incident} />)}
+        {list?.map((incident) => <IncidentRow key={incident._id} incident={incident} />)}
       </ul>
+      {incidents.data?.pages > 1 && (
+        <Pager {...incidents.data} onChange={(page) => setFilter('page', page > 1 ? String(page) : '')} />
+      )}
     </>
   )
 }
@@ -70,5 +82,21 @@ function Summary({ stats }) {
         {stats.avgResolveMs !== null && `, fixed in ${formatDuration(stats.avgResolveMs)} on average`}
       </p>
     </section>
+  )
+}
+
+function Pager({ page, pages, total, onChange }) {
+  return (
+    <nav className="pager" aria-label="Pages">
+      <button type="button" className="button secondary" disabled={page <= 1} onClick={() => onChange(page - 1)}>
+        Newer
+      </button>
+      <span className="muted">
+        Page {page} of {pages}, {total} incidents
+      </span>
+      <button type="button" className="button secondary" disabled={page >= pages} onClick={() => onChange(page + 1)}>
+        Older
+      </button>
+    </nav>
   )
 }

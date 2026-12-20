@@ -114,7 +114,7 @@ describe('listing', () => {
 
   const titles = async (query) => {
     const res = await request(app).get('/api/incidents').query(query)
-    return res.body.map((i) => i.title).sort()
+    return res.body.incidents.map((i) => i.title).sort()
   }
 
   it('filters by status, severity and title', async () => {
@@ -133,6 +133,70 @@ describe('listing', () => {
   it('rejects filters it does not know', async () => {
     const res = await request(app).get('/api/incidents').query({ status: 'broken' })
     expect(res.status).toBe(400)
+  })
+})
+
+describe('pagination', () => {
+  beforeEach(async () => {
+    const hour = 60 * 60 * 1000
+    for (let i = 1; i <= 5; i++) {
+      await report({ title: `Outage number ${i}`, startedAt: new Date(Date.now() - (6 - i) * hour) })
+    }
+  })
+
+  const list = (query) => request(app).get('/api/incidents').query(query)
+
+  it('returns one page with the totals, newest first', async () => {
+    const res = await list({ limit: 2 })
+    expect(res.body.incidents.map((i) => i.title)).toEqual(['Outage number 5', 'Outage number 4'])
+    expect(res.body).toMatchObject({ total: 5, page: 1, pages: 3 })
+  })
+
+  it('returns the last partial page and an empty page past the end', async () => {
+    expect((await list({ limit: 2, page: 3 })).body.incidents.map((i) => i.title)).toEqual(['Outage number 1'])
+    expect((await list({ limit: 2, page: 9 })).body.incidents).toEqual([])
+  })
+
+  it('counts only incidents that match the filters', async () => {
+    const res = await list({ limit: 2, q: 'number 3' })
+    expect(res.body).toMatchObject({ total: 1, pages: 1 })
+  })
+
+  it('caps the page size and rejects bad numbers', async () => {
+    expect((await list({ limit: 1000 })).body.incidents).toHaveLength(5)
+    expect((await list({ page: 0 })).status).toBe(400)
+    expect((await list({ page: 'two' })).status).toBe(400)
+    expect((await list({ limit: 1.5 })).status).toBe(400)
+  })
+})
+
+describe('report export', () => {
+  it('downloads a Markdown report with the timeline and root cause', async () => {
+    const { body } = await report({ title: 'Checkout is down!' })
+    await postUpdate(body._id, { status: 'resolved', message: 'Rolled back' })
+    await request(app).patch(`/api/incidents/${body._id}`).send({ rootCause: 'Bad deploy' })
+
+    const res = await request(app).get(`/api/incidents/${body._id}/report`)
+
+    expect(res.status).toBe(200)
+    expect(res.headers['content-type']).toMatch(/text\/markdown/)
+    expect(res.headers['content-disposition']).toMatch(/incident-checkout-is-down\.md/)
+    expect(res.text).toMatch(/^# Checkout is down!/)
+    expect(res.text).toContain('**Service:** Payments API (owner: Nikhil)')
+    expect(res.text).toContain('**Resolved:**')
+    expect(res.text).toContain('Bad deploy')
+    expect(res.text).toContain('**resolved**, Nikhil: Rolled back')
+  })
+
+  it('says when the root cause is missing and the incident is still open', async () => {
+    const { body } = await report()
+    const res = await request(app).get(`/api/incidents/${body._id}/report`)
+    expect(res.text).toContain('_Not written up yet._')
+    expect(res.text).toContain('**Open for:**')
+  })
+
+  it('returns 404 for an incident that does not exist', async () => {
+    expect((await request(app).get('/api/incidents/64b000000000000000000000/report')).status).toBe(404)
   })
 })
 

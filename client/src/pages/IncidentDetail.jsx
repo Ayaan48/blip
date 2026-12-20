@@ -50,6 +50,9 @@ export default function IncidentDetail() {
         </div>
         <aside>
           <UpdateForm key={incident.status} incident={incident} onSaved={setData} />
+          <a className="button secondary" href={`/api/incidents/${id}/report`} download>
+            Download report
+          </a>
           {deleteError && <p className="alert">{deleteError}</p>}
           <button type="button" className="link danger" onClick={handleDelete}>Delete incident</button>
         </aside>

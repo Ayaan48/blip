@@ -2,6 +2,7 @@ import { Router } from 'express'
 import Incident, { SEVERITIES, STATUSES } from '../models/Incident.js'
 import Service from '../models/Service.js'
 import { HttpError } from '../middleware/errors.js'
+import { buildReport, reportFilename } from '../report.js'
 
 const router = Router()
 
@@ -31,12 +32,29 @@ function buildFilter({ status, severity, service, q }) {
   return filter
 }
 
+function positiveInt(value, fallback, name) {
+  if (value === undefined || value === '') return fallback
+  const number = Number(value)
+  if (!Number.isInteger(number) || number < 1) throw new HttpError(400, `${name} must be a whole number above 0`)
+  return number
+}
+
 router.get('/', async (req, res) => {
-  const incidents = await Incident.find(buildFilter(req.query))
-    .select('-updates -rootCause')
-    .sort('-startedAt')
-    .populate('service', 'name owner')
-  res.json(incidents)
+  const filter = buildFilter(req.query)
+  const page = positiveInt(req.query.page, 1, 'Page')
+  const limit = Math.min(positiveInt(req.query.limit, 20, 'Limit'), 100)
+
+  const [incidents, total] = await Promise.all([
+    Incident.find(filter)
+      .select('-updates -rootCause')
+      .sort('-startedAt -_id')
+      .skip((page - 1) * limit)
+      .limit(limit)
+      .populate('service', 'name owner'),
+    Incident.countDocuments(filter),
+  ])
+
+  res.json({ incidents, total, page, pages: Math.max(1, Math.ceil(total / limit)) })
 })
 
 router.post('/', async (req, res) => {
@@ -55,6 +73,14 @@ router.post('/', async (req, res) => {
 
 router.get('/:id', async (req, res) => {
   res.json(await findIncident(req.params.id))
+})
+
+router.get('/:id/report', async (req, res) => {
+  const incident = await findIncident(req.params.id)
+  res
+    .type('text/markdown; charset=utf-8')
+    .attachment(reportFilename(incident))
+    .send(buildReport(incident))
 })
 
 router.patch('/:id', async (req, res) => {

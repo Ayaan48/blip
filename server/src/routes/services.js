@@ -22,6 +22,18 @@ router.post('/', async (req, res) => {
   res.status(201).json(service)
 })
 
+router.patch('/:id', async (req, res) => {
+  const service = await Service.findById(req.params.id)
+  if (!service) throw new HttpError(404, 'Service not found')
+
+  for (const field of ['name', 'owner']) {
+    if (req.body[field] !== undefined) service[field] = req.body[field]
+  }
+
+  await service.save()
+  res.json(service)
+})
+
 router.delete('/:id', async (req, res) => {
   const service = await Service.findById(req.params.id)
   if (!service) throw new HttpError(404, 'Service not found')
